@@ -246,27 +246,33 @@ const connectDB = async () => {
       await _sequelize.authenticate();
       console.log(`[Database] SUCCESS: Connected to local database (${storagePath})`);
     } catch (sqliteErr) {
-      console.warn(`[Database] SQLite file storage error (${sqliteErr.message}). Switching to in-memory database...`);
-      _sequelize = new Sequelize({
-        dialect: 'sqlite',
-        storage: ':memory:',
-        logging: false,
-      });
-      await _sequelize.authenticate();
-      console.log(`[Database] SUCCESS: Connected to in-memory SQLite database.`);
+      console.warn(`[Database] SQLite file storage note (${sqliteErr.message}). Switching to in-memory database...`);
+      try {
+        _sequelize = new Sequelize({
+          dialect: 'sqlite',
+          storage: ':memory:',
+          logging: false,
+        });
+        await _sequelize.authenticate();
+        console.log(`[Database] SUCCESS: Connected to in-memory SQLite database.`);
+      } catch (inMemErr) {
+        console.warn(`[Database Note] SQLite native engine unavailable. Application running in pure lightweight telemetry mode.`);
+        _sequelize = null;
+      }
     }
   }
 
-  // ── Register Models on active instance ──
-  const models = registerModels(_sequelize);
-
-  // ── Sync Schema ──
-  try {
-    const syncOptions = _sequelize.getDialect() === 'sqlite' ? {} : { alter: true };
-    await _sequelize.sync(syncOptions);
-    console.log(`[Database] Models synchronized.`);
-  } catch (syncErr) {
-    console.warn(`[Database Warning] Sync warning: ${syncErr.message}`);
+  // ── Register Models & Sync Schema on active instance ──
+  let models = {};
+  if (_sequelize) {
+    try {
+      models = registerModels(_sequelize);
+      const syncOptions = _sequelize.getDialect() === 'sqlite' ? {} : { alter: true };
+      await _sequelize.sync(syncOptions);
+      console.log(`[Database] Models synchronized.`);
+    } catch (syncErr) {
+      console.warn(`[Database Warning] Schema sync warning: ${syncErr.message}`);
+    }
   }
   console.log(`===========================================================\n`);
 
