@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const {
+  getRootInfo,
   getHealth,
   getMetrics,
   getLogs,
@@ -8,6 +9,7 @@ const {
   postReset,
 } = require('../controllers/telemetryController');
 
+router.get('/', getRootInfo);
 router.get('/health', getHealth);
 router.get('/metrics', getMetrics);
 router.get('/logs', getLogs);

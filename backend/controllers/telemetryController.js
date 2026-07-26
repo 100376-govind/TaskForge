@@ -81,7 +81,31 @@ const postReset = (req, res) => {
   });
 };
 
+/**
+ * @desc    Root welcome and API metadata
+ * @route   GET /
+ * @access  Public
+ */
+const getRootInfo = (req, res) => {
+  return res.status(200).json({
+    app: 'TaskForge API',
+    status: 'Online',
+    message: 'OpsForge Telemetry Source Backend is live and ready for Agent 3 monitoring.',
+    endpoints: {
+      health: '/health',
+      metrics: '/metrics',
+      logs: '/logs',
+      simulate: '/simulate (POST)',
+      reset: '/reset (POST)',
+      api_health: '/api/health',
+      api_metrics: '/api/metrics',
+      api_logs: '/api/logs',
+    },
+  });
+};
+
 module.exports = {
+  getRootInfo,
   getHealth,
   getMetrics,
   getLogs,
