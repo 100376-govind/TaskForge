@@ -203,48 +203,71 @@ const connectDB = async () => {
   const ssl = needsSSL(postgresURI);
 
   console.log(`\n================ DATABASE CONNECTION AUDIT ================`);
-  console.log(`[Config] POSTGRES_URI loaded from .env: ${isFromEnv ? 'YES' : 'NO (using default)'}`);
-  console.log(`[Database] Attempting PostgreSQL connection...`);
+  console.log(`[Config] POSTGRES_URI provided: ${isFromEnv ? 'YES' : 'NO (using default local)'}`);
 
-  // ── Attempt 1: PostgreSQL ──
-  try {
-    const pgInstance = new Sequelize(postgresURI, {
-      dialect: 'postgres',
-      logging: false,
-      dialectOptions: ssl
-        ? { ssl: { require: true, rejectUnauthorized: false }, connectTimeout: 5000 }
-        : { connectTimeout: 3000 },
-    });
+  // Only attempt PostgreSQL if explicitly provided via env and not pointing to default localhost
+  const isCloudOrExplicitPg = isFromEnv && !postgresURI.includes('localhost:5432');
 
-    await pgInstance.authenticate();
-    _sequelize = pgInstance;
-    console.log(`[Database] SUCCESS: Connected to PostgreSQL!`);
-  } catch (pgError) {
-    console.warn(`[Database] PostgreSQL unavailable (${pgError.original?.code || pgError.message}).`);
-    console.warn(`[Database] Falling back to embedded local database...`);
+  if (isCloudOrExplicitPg) {
+    try {
+      console.log(`[Database] Attempting PostgreSQL connection...`);
+      const pgInstance = new Sequelize(postgresURI, {
+        dialect: 'postgres',
+        logging: false,
+        dialectOptions: ssl
+          ? { ssl: { require: true, rejectUnauthorized: false }, connectTimeout: 5000 }
+          : { connectTimeout: 3000 },
+      });
 
-    // ── Attempt 2: Embedded SQLite ──
-    const dataDir = path.join(__dirname, '..', 'data');
-    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-
-    const storagePath = path.join(dataDir, 'taskforge.sqlite');
-    _sequelize = new Sequelize({
-      dialect: 'sqlite',
-      storage: storagePath,
-      logging: false,
-    });
-
-    await _sequelize.authenticate();
-    console.log(`[Database] SUCCESS: Connected to local database (${storagePath})`);
+      await pgInstance.authenticate();
+      _sequelize = pgInstance;
+      console.log(`[Database] SUCCESS: Connected to PostgreSQL!`);
+    } catch (pgError) {
+      console.warn(`[Database] PostgreSQL connection failed (${pgError.message}).`);
+      console.warn(`[Database] Falling back to embedded local database...`);
+    }
+  } else {
+    console.log(`[Database] Using embedded database for zero-config lightweight deployment.`);
   }
 
-  // ── Register Models on whichever instance won ──
+  // ── Fallback: Embedded SQLite ──
+  if (!_sequelize) {
+    try {
+      const dataDir = path.join(__dirname, '..', 'data');
+      if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+
+      const storagePath = path.join(dataDir, 'taskforge.sqlite');
+      _sequelize = new Sequelize({
+        dialect: 'sqlite',
+        storage: storagePath,
+        logging: false,
+      });
+
+      await _sequelize.authenticate();
+      console.log(`[Database] SUCCESS: Connected to local database (${storagePath})`);
+    } catch (sqliteErr) {
+      console.warn(`[Database] SQLite file storage error (${sqliteErr.message}). Switching to in-memory database...`);
+      _sequelize = new Sequelize({
+        dialect: 'sqlite',
+        storage: ':memory:',
+        logging: false,
+      });
+      await _sequelize.authenticate();
+      console.log(`[Database] SUCCESS: Connected to in-memory SQLite database.`);
+    }
+  }
+
+  // ── Register Models on active instance ──
   const models = registerModels(_sequelize);
 
   // ── Sync Schema ──
-  const syncOptions = _sequelize.getDialect() === 'sqlite' ? {} : { alter: true };
-  await _sequelize.sync(syncOptions);
-  console.log(`[Database] Models synchronized.`);
+  try {
+    const syncOptions = _sequelize.getDialect() === 'sqlite' ? {} : { alter: true };
+    await _sequelize.sync(syncOptions);
+    console.log(`[Database] Models synchronized.`);
+  } catch (syncErr) {
+    console.warn(`[Database Warning] Sync warning: ${syncErr.message}`);
+  }
   console.log(`===========================================================\n`);
 
   return models;

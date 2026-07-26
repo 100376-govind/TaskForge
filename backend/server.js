@@ -91,32 +91,30 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 
 /**
- * 10. Start Server ONLY after successful PostgreSQL Database Connection
+ * 10. Start Server Immediately (for instant cloud port binding) and Initialize Database
  */
 const startServer = async () => {
+  const server = app.listen(PORT, () => {
+    console.log(`[TaskForge Backend] Server successfully listening on port ${PORT}`);
+    console.log(`[Health Check] http://localhost:${PORT}/health\n`);
+  });
+
+  // Handle EADDRINUSE (Port occupied) error gracefully
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`[Server Error] Port ${PORT} is already occupied by another process.`);
+      console.error(`[Fix Hint] Run 'npx kill-port ${PORT}' or change PORT in backend/.env`);
+      process.exit(1);
+    } else {
+      console.error('[Server Error]', err);
+    }
+  });
+
+  // Initialize database asynchronously
   try {
-    // Connect to Database FIRST
     await connectDB();
-
-    // Start Express Server ONLY after DB connection succeeds
-    const server = app.listen(PORT, () => {
-      console.log(`[TaskForge Backend] Server successfully listening on port ${PORT}`);
-      console.log(`[Health Check] http://localhost:${PORT}/api/health\n`);
-    });
-
-    // Handle EADDRINUSE (Port occupied) error gracefully
-    server.on('error', (err) => {
-      if (err.code === 'EADDRINUSE') {
-        console.error(`[Server Error] Port ${PORT} is already occupied by another process.`);
-        console.error(`[Fix Hint] Run 'npx kill-port ${PORT}' or change PORT in backend/.env`);
-        process.exit(1);
-      } else {
-        console.error('[Server Error]', err);
-      }
-    });
   } catch (error) {
-    console.error(`[Server Startup Aborted] Database connection failed. Express server will not start.`);
-    console.error(`[Resolution] Please fix the database connection issue above and restart the server.\n`);
+    console.warn(`[Database Initialization Note] ${error.message}`);
   }
 };
 
