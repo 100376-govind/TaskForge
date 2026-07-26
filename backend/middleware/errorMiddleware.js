@@ -4,6 +4,12 @@
  */
 const checkDbConnection = async (req, res, next) => {
   try {
+    const telemetryStore = require('../utils/telemetryStore');
+    if (telemetryStore.simulations.dbTimeout) {
+      res.status(503);
+      return next(new Error('Database Connection Error: Simulated database timeout (connection pool exhausted / host unreachable).'));
+    }
+
     const { sequelize } = require('../config/db');
     if (!sequelize) {
       res.status(503);

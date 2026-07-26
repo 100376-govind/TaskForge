@@ -242,7 +242,8 @@ const connectDB = async () => {
   const models = registerModels(_sequelize);
 
   // ── Sync Schema ──
-  await _sequelize.sync({ alter: true });
+  const syncOptions = _sequelize.getDialect() === 'sqlite' ? {} : { alter: true };
+  await _sequelize.sync(syncOptions);
   console.log(`[Database] Models synchronized.`);
   console.log(`===========================================================\n`);
 

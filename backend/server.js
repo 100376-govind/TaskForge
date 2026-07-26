@@ -7,6 +7,9 @@ const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 
+const telemetryRoutes = require('./routes/telemetryRoutes');
+const telemetryMiddleware = require('./middleware/telemetryMiddleware');
+
 // Require DB & config modules after dotenv.config()
 const { connectDB } = require('./config/db');
 const validateEnv = require('./config/envValidation');
@@ -22,7 +25,18 @@ const app = express();
 // 3. Security HTTP Headers via Helmet
 app.use(helmet());
 
-// 4. Rate Limiting Middlewares
+// 4. Body Parsers with payload size limits
+app.use(express.json({ limit: '10kb' }));
+app.use(express.urlencoded({ extended: true, limit: '10kb' }));
+
+// 5. Telemetry & Failure Injection Middleware (must run before routes and simulations)
+app.use(telemetryMiddleware);
+
+// 6. OpsForge Telemetry Routes (Mounted at both / and /api/ for flexible base URL access)
+app.use('/', telemetryRoutes);
+app.use('/api', telemetryRoutes);
+
+// 7. Rate Limiting Middlewares for Application API
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 100,
@@ -43,11 +57,10 @@ const authLimiter = rateLimit({
   },
 });
 
-app.use('/api', globalLimiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 
-// 5. CORS Configuration
+// 8. CORS Configuration
 const allowedOrigins = [
   process.env.FRONTEND_URL || 'http://localhost:5173',
   'http://localhost:3000',
@@ -67,20 +80,7 @@ app.use(
   })
 );
 
-// 6. Body Parsers with payload size limits
-app.use(express.json({ limit: '10kb' }));
-app.use(express.urlencoded({ extended: true, limit: '10kb' }));
-
-// 7. Health Check Endpoint (Lightweight status check)
-app.get('/api/health', (req, res) => {
-  res.status(200).json({
-    status: 'OK',
-    app: 'TaskForge PostgreSQL API',
-    timestamp: new Date().toISOString(),
-  });
-});
-
-// 8. API Routes with PostgreSQL Connectivity Guard
+// 9. API Routes with PostgreSQL Connectivity Guard
 app.use('/api/auth', checkDbConnection, authRoutes);
 app.use('/api/tasks', checkDbConnection, taskRoutes);
 
